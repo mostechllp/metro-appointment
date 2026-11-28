@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom'; // 👈 Import useSearchParams
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Users,
   Calendar,
@@ -9,7 +9,9 @@ import {
   Menu,
   CheckCircle2,
   Send,
-  Download
+  Download,
+  MapPin,
+  Video
 } from 'lucide-react';
 import API from '../api';
 import Header from '../components/Header';
@@ -22,10 +24,9 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingAttendance, setSavingAttendance] = useState({});
-  
+
   const navigate = useNavigate();
-  
-  // 👈 Use URL Search Params for the active tab
+
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'registrations';
 
@@ -105,7 +106,6 @@ export default function AdminDashboard() {
     { key: 'events', label: 'Manage Events', icon: Calendar }
   ];
 
-  // 👈 Helper to change tab and update URL
   const handleTabChange = (tabKey) => {
     setSearchParams({ tab: tabKey });
     setSidebarOpen(false);
@@ -146,7 +146,7 @@ export default function AdminDashboard() {
                 <button
                   key={t.key}
                   className={`sidebar-item ${activeTab === t.key ? 'active' : ''}`}
-                  onClick={() => handleTabChange(t.key)} // 👈 Use the helper
+                  onClick={() => handleTabChange(t.key)}
                 >
                   <Icon size={18} />
                   <span>{t.label}</span>
@@ -232,11 +232,9 @@ export default function AdminDashboard() {
    TAB 1 — Registrations (Grouped by Event)
    ============================================================ */
 function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
-  // 👈 Export Modal State
   const [exportConfig, setExportConfig] = useState({ isOpen: false, eventId: null, title: '' });
   const [isExporting, setIsExporting] = useState(false);
 
-  // 👈 Handle Export Download
   const handleExport = async (format) => {
     if (!exportConfig.eventId) return;
     setIsExporting(true);
@@ -248,7 +246,7 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
-      
+
       const contentDisposition = res.headers['content-disposition'];
       let filename = `registrations.${format === 'excel' ? 'xlsx' : format}`;
       if (contentDisposition) {
@@ -260,7 +258,7 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
-      
+
       setExportConfig({ isOpen: false, eventId: null, title: '' });
     } catch (err) {
       alert('Failed to download file');
@@ -269,22 +267,20 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
     }
   };
 
-  // 1. Group submissions by Event ID
   const groupedSubmissions = submissions.reduce((groups, sub) => {
     const eventId = sub.eventId?._id || 'legacy';
-    
+
     if (!groups[eventId]) {
       groups[eventId] = {
         eventDetails: sub.eventId || null,
         items: []
       };
     }
-    
+
     groups[eventId].items.push(sub);
     return groups;
   }, {});
 
-  // 2. Convert object to array and sort groups
   const sortedGroups = Object.values(groupedSubmissions).sort((a, b) => {
     if (!a.eventDetails) return 1;
     if (!b.eventDetails) return -1;
@@ -295,36 +291,38 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
     <div className="grouped-reg-list">
       {sortedGroups.map((group) => {
         const { eventDetails, items } = group;
-        
-        const groupTitle = eventDetails 
-          ? eventDetails.title 
+
+        const isOffline = eventDetails?.eventType === 'offline';
+
+        const groupTitle = eventDetails
+          ? eventDetails.title
           : 'Legacy Registrations (No Event)';
-          
+
         const groupSubtitle = eventDetails
-          ? `${new Date(eventDetails.date).toLocaleString()} - ${eventDetails.durationMinutes} mins`
+          ? `${new Date(eventDetails.date).toLocaleString()} - ${eventDetails.durationMinutes} mins${isOffline ? ` · 📍 ${eventDetails.location || 'Offline'}` : ''}`
           : 'Older registrations created before events were added';
 
         return (
           <div key={eventDetails?._id || 'legacy'} className="event-group" style={{ marginBottom: 40 }}>
-            
+
             {/* Group Header */}
             <div className="event-group-header">
               <div>
                 <h3 className="event-group-title">
-                  {eventDetails ? '📅' : '📁'} {groupTitle}
+                  {eventDetails ? (isOffline ? '📍' : '📅') : '📁'} {groupTitle}
                 </h3>
                 <p className="event-group-subtitle">{groupSubtitle}</p>
               </div>
-              
+
               {/* Header Actions & Badge */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div className="event-group-badge">
                   {items.length} {items.length === 1 ? 'Registration' : 'Registrations'}
                 </div>
-                
+
                 {eventDetails && (
-                  <button 
-                    className="btn btn-outline" 
+                  <button
+                    className="btn btn-outline"
                     style={{ padding: '6px 12px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px', width: 'auto' }}
                     onClick={() => setExportConfig({ isOpen: true, eventId: eventDetails._id, title: eventDetails.title })}
                   >
@@ -387,7 +385,7 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
                         {isSaving && <RefreshCw size={14} className="spin attendance-spinner" />}
                       </div>
                     </div>
-                    
+
                     {s.certificateSent && (
                       <div style={{ marginTop: 12, fontSize: '0.75rem', color: '#22a06b', display: 'flex', alignItems: 'center', gap: 4 }}>
                         <Send size={12} /> Certificate emailed automatically
@@ -401,7 +399,6 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
         );
       })}
 
-      {/* 👈 Render Export Modal */}
       <ExportModal
         isOpen={exportConfig.isOpen}
         onClose={() => !isExporting && setExportConfig({ isOpen: false, eventId: null, title: '' })}
@@ -419,11 +416,13 @@ function RegistrationsTab({ submissions, updateAttendance, savingAttendance }) {
 function EventsTab() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
-  
+
   // Form State
   const [editingId, setEditingId] = useState(null);
   const [title, setTitle] = useState('');
+  const [eventType, setEventType] = useState('online');
   const [meetingLink, setMeetingLink] = useState('');
+  const [location, setLocation] = useState('');
   const [date, setDate] = useState('');
   const [duration, setDuration] = useState(60);
   const [saving, setSaving] = useState(false);
@@ -450,19 +449,26 @@ function EventsTab() {
 
   const resetForm = () => {
     setEditingId(null);
-    setTitle(''); setMeetingLink(''); setDate(''); setDuration(60);
+    setTitle('');
+    setEventType('online');
+    setMeetingLink('');
+    setLocation('');
+    setDate('');
+    setDuration(60);
   };
 
   const handleEditClick = (ev) => {
     const dateObj = new Date(ev.date);
     const localISOTime = new Date(dateObj.getTime() - dateObj.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    
+
     setEditingId(ev._id);
     setTitle(ev.title);
-    setMeetingLink(ev.meetingLink);
+    setEventType(ev.eventType || 'online');
+    setMeetingLink(ev.meetingLink || '');
+    setLocation(ev.location || '');
     setDate(localISOTime);
     setDuration(ev.durationMinutes);
-    
+
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -473,10 +479,10 @@ function EventsTab() {
   const confirmDelete = async () => {
     if (!confirmConfig.id) return;
     setProcessing(true);
-    
+
     try {
       await API.delete(`/admin/events/${confirmConfig.id}`);
-      if (editingId === confirmConfig.id) resetForm(); 
+      if (editingId === confirmConfig.id) resetForm();
       fetchEvents();
       setConfirmConfig({ isOpen: false, id: null, title: '' });
     } catch (err) {
@@ -492,7 +498,9 @@ function EventsTab() {
     try {
       const payload = {
         title,
-        meetingLink,
+        eventType,
+        meetingLink: eventType === 'online' ? meetingLink : '',
+        location: eventType === 'offline' ? location : '',
         date: new Date(date).toISOString(),
         durationMinutes: Number(duration)
       };
@@ -502,7 +510,7 @@ function EventsTab() {
       } else {
         await API.post('/admin/events', payload);
       }
-      
+
       resetForm();
       fetchEvents();
     } catch (err) {
@@ -514,14 +522,14 @@ function EventsTab() {
 
   return (
     <div className="global-link-wrap" style={{ maxWidth: 850 }}>
-      
+
       {/* CREATE / EDIT EVENT FORM */}
       <div className="global-link-card" style={{ marginBottom: 30, border: editingId ? '2px solid var(--maroon)' : '1px solid var(--border)' }}>
         <div className="global-link-header">
           <div className="global-link-icon"><Calendar size={22} /></div>
           <div>
             <h3>{editingId ? 'Edit Event Details' : 'Create New Event'}</h3>
-            <p>{editingId ? 'Update the details for this event.' : 'Set the date, time, and link for the upcoming session.'}</p>
+            <p>{editingId ? 'Update the details for this event.' : 'Set the date, time, and link or location for the session.'}</p>
           </div>
         </div>
 
@@ -530,11 +538,37 @@ function EventsTab() {
             <label>Event Title</label>
             <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Breast Cancer Awareness" />
           </div>
-          
+
+          {/* Event Type Toggle */}
           <div className="form-group">
-            <label>Meeting Link</label>
-            <input required value={meetingLink} onChange={e => setMeetingLink(e.target.value)} placeholder="https://meet.google.com/..." />
+            <label>Event Type</label>
+            <select value={eventType} onChange={e => setEventType(e.target.value)}>
+              <option value="online">Online (with meeting link)</option>
+              <option value="offline">Offline (in-person)</option>
+            </select>
           </div>
+
+          {eventType === 'online' ? (
+            <div className="form-group">
+              <label>Meeting Link</label>
+              <input
+                required
+                value={meetingLink}
+                onChange={e => setMeetingLink(e.target.value)}
+                placeholder="https://meet.google.com/..."
+              />
+            </div>
+          ) : (
+            <div className="form-group">
+              <label>Location</label>
+              <input
+                required
+                value={location}
+                onChange={e => setLocation(e.target.value)}
+                placeholder="e.g. Metro Starcare Clinic, 2nd Floor, Dubai"
+              />
+            </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="form-group">
@@ -562,16 +596,19 @@ function EventsTab() {
 
       {/* LIST OF EVENTS */}
       <h3 style={{ color: 'var(--maroon-deep)', marginBottom: 16 }}>Upcoming & Past Events</h3>
-      
+
       {loading ? <p>Loading events…</p> : events.length === 0 ? <p>No events created yet.</p> : (
         <div className="reg-cards">
           {events.map(ev => {
             const dateObj = new Date(ev.date);
+            const isOffline = ev.eventType === 'offline';
             return (
               <div key={ev._id} className="reg-card" style={{ borderLeft: ev.status === 'completed' ? '4px solid #22a06b' : ev.status === 'ongoing' ? '4px solid var(--accent)' : '4px solid var(--maroon-light)' }}>
                 <div className="reg-card-head">
                   <div>
-                    <div className="reg-name">{ev.title}</div>
+                    <div className="reg-name">
+                      {isOffline ? '📍 ' : '💻 '}{ev.title}
+                    </div>
                     <div className="reg-date">
                       {dateObj.toLocaleString()} ({ev.durationMinutes} mins)
                     </div>
@@ -583,13 +620,21 @@ function EventsTab() {
                     {ev.status.toUpperCase()}
                   </div>
                 </div>
-                
+
                 <div style={{ marginTop: 12, fontSize: '0.85rem', wordBreak: 'break-all' }}>
-                  <a href={ev.meetingLink} target="_blank" rel="noreferrer" style={{ color: 'var(--maroon)' }}>
-                    {ev.meetingLink}
-                  </a>
+                  {isOffline ? (
+                    <span style={{ color: 'var(--maroon)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <MapPin size={14} /> {ev.location || 'Location TBA'}
+                    </span>
+                  ) : ev.meetingLink ? (
+                    <a href={ev.meetingLink} target="_blank" rel="noreferrer" style={{ color: 'var(--maroon)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Video size={14} /> {ev.meetingLink}
+                    </a>
+                  ) : (
+                    <span style={{ color: '#999' }}>No meeting link set</span>
+                  )}
                 </div>
-                
+
                 {ev.certificatesSent && (
                   <div style={{ marginTop: 12, fontSize: '0.75rem', color: '#22a06b', fontWeight: 600 }}>
                     ✓ Certificates sent to attendees
@@ -597,16 +642,16 @@ function EventsTab() {
                 )}
 
                 <div style={{ display: 'flex', gap: 8, marginTop: 16, paddingTop: 16, borderTop: '1px dashed var(--border)' }}>
-                  <button 
-                    className="btn btn-outline" 
+                  <button
+                    className="btn btn-outline"
                     style={{ padding: '6px 12px', fontSize: '0.8rem', flex: 1 }}
                     onClick={() => handleEditClick(ev)}
-                    disabled={ev.status === 'completed'} 
+                    disabled={ev.status === 'completed'}
                   >
                     Edit
                   </button>
-                  <button 
-                    className="btn" 
+                  <button
+                    className="btn"
                     style={{ padding: '6px 12px', fontSize: '0.8rem', flex: 1, background: '#e74c3c' }}
                     onClick={() => openDeleteModal(ev)}
                   >
@@ -620,7 +665,6 @@ function EventsTab() {
         </div>
       )}
 
-      {/* 👈 RENDER THE CONFIRM MODAL */}
       <ConfirmModal
         isOpen={confirmConfig.isOpen}
         onClose={() => !processing && setConfirmConfig({ isOpen: false, id: null, title: '' })}

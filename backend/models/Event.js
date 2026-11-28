@@ -1,17 +1,22 @@
 const mongoose = require('mongoose');
 
 const eventSchema = new mongoose.Schema({
-  title: { type: String, required: true }, // e.g., "Breast Cancer Awareness"
-  meetingLink: { type: String, required: true },
+  title: { type: String, required: true },
+  meetingLink: { type: String, required: false, default: '' }, // 👈 no longer required
+  location: { type: String, required: false, default: '' },    // 👈 for offline events
+  eventType: { 
+    type: String, 
+    enum: ['online', 'offline'], 
+    default: 'online' 
+  },
   date: { type: Date, required: true },
   durationMinutes: { type: Number, required: true, default: 60 },
-  // Status will be automatically calculated, but can be overridden by admin
   status: { 
     type: String, 
     enum: ['upcoming', 'ongoing', 'completed'], 
     default: 'upcoming' 
   },
-  certificatesSent: { type: Boolean, default: false }, // To ensure we only send once
+  certificatesSent: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 
