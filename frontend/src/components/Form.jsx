@@ -1,18 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api';
 import EmirateSelect from './EmirateSelect';
-import SearchableSelect from './SearchableSelect'; // 👈 Import it
+import SearchableSelect from './SearchableSelect';
 
 export default function Form({ onSuccess }) {
   const [events, setEvents] = useState([]);
   const [form, setForm] = useState({
     eventId: '', 
-    name: '', phone: '+971', emirate: '', address: '', email: ''
+    name: '', phone: '+971', emirate: '', 
+    emirateId: '',   // 👈 new field
+    address: '', email: ''
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
-  // Fetch available events on load
   useEffect(() => {
     API.get('/submissions/active-events').then(res => {
       setEvents(res.data);
@@ -33,11 +34,19 @@ export default function Form({ onSuccess }) {
     if (!form.name.trim()) e.name = 'Name is required';
     if (!/^\+971\d{9}$/.test(form.phone)) e.phone = 'Phone must be +971 followed by 9 digits';
     if (!form.emirate) e.emirate = 'Please select an emirate';
-    
+
+    // 👇 Optional, but validate only if provided
+    if (form.emirateId && form.emirateId.trim() !== '') {
+      const emirateIdRegex = /^(784\d{12}|\d{3}-\d{4}-\d{7}-\d{1})$/;
+      if (!emirateIdRegex.test(form.emirateId.trim())) {
+        e.emirateId = 'Emirate ID must be 15 digits (784199012345671) or 784-1990-1234567-1';
+      }
+    }
+
     if (!form.email || !/^\S+@\S+\.\S+$/.test(form.email)) {
       e.email = 'Valid email is required to receive your certificate';
     }
-    
+
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -51,7 +60,11 @@ export default function Form({ onSuccess }) {
       const res = await API.post('/submissions', form);
       onSuccess(res.data.submission);
       
-      setForm({ eventId: form.eventId, name: '', phone: '+971', emirate: '', address: '', email: '' });
+      setForm({ 
+        eventId: form.eventId, name: '', phone: '+971', emirate: '', 
+        emirateId: '',   // 👈 reset
+        address: '', email: '' 
+      });
     } catch (err) {
       alert(err.response?.data?.message || 'Something went wrong');
     } finally {
@@ -59,7 +72,6 @@ export default function Form({ onSuccess }) {
     }
   };
 
-  // Format events into the { value, label } format required by SearchableSelect
   const eventOptions = events.map(ev => ({
     value: ev._id,
     label: `${ev.title} - ${new Date(ev.date).toLocaleString()}`
@@ -75,10 +87,8 @@ export default function Form({ onSuccess }) {
       <form onSubmit={submit}>
         <div className="form-grid">
           
-          {/* Event Selection Dropdown (Replaced) */}
           <div className="form-group full">
             <label>Select Event <span className="req">*</span></label>
-            
             <SearchableSelect 
               options={eventOptions}
               value={form.eventId}
@@ -86,7 +96,6 @@ export default function Form({ onSuccess }) {
               placeholder="Search and select an event..."
               error={errors.eventId}
             />
-
             {errors.eventId && <span className="error" style={{ marginTop: 6, display: 'block' }}>{errors.eventId}</span>}
           </div>
 
@@ -118,6 +127,20 @@ export default function Form({ onSuccess }) {
           />
 
           <div className="form-group">
+            <label>Emirate ID </label>
+            <input
+              value={form.emirateId}
+              onChange={(e) => update('emirateId', e.target.value)}
+              placeholder="784-1990-1234567-1"
+              maxLength={18}
+            />
+            {errors.emirateId 
+              ? <span className="error">{errors.emirateId}</span> 
+              : <span className="phone-hint">15 digits, e.g., 784199012345671</span>}
+          </div>
+
+          {/* 👇 Added 'full' class to make it span 2 columns */}
+          <div className="form-group full">
             <label>Email <span className="req">*</span></label>
             <input
               type="email"

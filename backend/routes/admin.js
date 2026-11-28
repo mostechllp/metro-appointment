@@ -210,6 +210,9 @@ router.patch('/submissions/:id', auth, async (req, res) => {
 /// ==============================
 // GET /api/admin/export/:eventId
 // ==============================
+// ==============================
+// GET /api/admin/export/:eventId
+// ==============================
 router.get('/export/:eventId', auth, async (req, res) => {
   try {
     const { format } = req.query;
@@ -220,7 +223,6 @@ router.get('/export/:eventId', auth, async (req, res) => {
 
     const registrations = await Submission.find({ eventId }).sort({ name: 1 });
 
-    // 👈 FIX 3: Use Asia/Dubai for the filename date
     const cleanEventName = event.title.replace(/[^a-z0-9]/gi, '-').replace(/-+/g, '-');
     const dateStr = new Date().toLocaleDateString('en-AE', { timeZone: 'Asia/Dubai' }).split('/').reverse().join('-'); 
     const fileName = `Registrations-${cleanEventName}-${dateStr}`;
@@ -237,6 +239,7 @@ router.get('/export/:eventId', auth, async (req, res) => {
         { header: 'Email', key: 'email', width: 30 },
         { header: 'Phone', key: 'phone', width: 20 },
         { header: 'Emirate', key: 'emirate', width: 15 },
+        { header: 'Emirate ID', key: 'emirateId', width: 22 }, // 👈 ADDED
         { header: 'Attendance', key: 'attendance', width: 15 },
         { header: 'Certificate Sent', key: 'certificateSent', width: 15 },
         { header: 'Date Registered', key: 'createdAt', width: 25 },
@@ -251,9 +254,9 @@ router.get('/export/:eventId', auth, async (req, res) => {
           email: reg.email,
           phone: reg.phone + '\u200B',
           emirate: reg.emirate,
+          emirateId: reg.emirateId || '-', // 👈 ADDED
           attendance: reg.attendance === 'attended' ? 'Attended' : 'Not Attended',
           certificateSent: reg.certificateSent ? 'Yes' : 'No',
-          // Excel is already correct from the previous fix
           createdAt: new Date(reg.createdAt).toLocaleString('en-AE', { timeZone: 'Asia/Dubai' }),
         });
       });
@@ -269,52 +272,113 @@ router.get('/export/:eventId', auth, async (req, res) => {
     // 2. PDF EXPORT (With Branding)
     // ==========================================
     if (format === 'pdf') {
-      const doc = new PDFDocument({ margin: 50, size: 'A4' });
+      const doc = new PDFDocument({ margin: 40, size: 'A4' }); // Reduced margins slightly for more width
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}.pdf"`);
 
       doc.pipe(res);
 
-      // PDF Header / Branding
+      // --- BRANDING HEADER ---
       doc.fontSize(22).fillColor('#8B1A4A').font('Helvetica-Bold').text('METROSTARCARE', { align: 'center' });
       doc.fontSize(12).fillColor('#6B5560').font('Helvetica').text('Metro Medical Centre', { align: 'center' });
       doc.moveDown(1.5);
       
-      // 👈 FIX 2: Added Asia/Dubai to both Event Date and Generated Date
       doc.fontSize(16).fillColor('#000000').font('Helvetica-Bold').text(event.title, { align: 'center' });
-      doc.fontSize(10).font('Helvetica').text(`Date: ${new Date(event.date).toLocaleString('en-AE', { timeZone: 'Asia/Dubai' })}`, { align: 'center' });
-      doc.fontSize(10).text(`Generated on: ${new Date().toLocaleString('en-AE', { timeZone: 'Asia/Dubai' })}`, { align: 'center' });
+      doc.fontSize(10).font('Helvetica').fillColor('#555555');
+      doc.text(`Date: ${new Date(event.date).toLocaleString('en-AE', { timeZone: 'Asia/Dubai' })}`, { align: 'center' });
+      doc.text(`Generated on: ${new Date().toLocaleString('en-AE', { timeZone: 'Asia/Dubai' })}`, { align: 'center' });
       
       doc.moveDown(2);
 
-      // Table Headers
+      // --- TABLE SETUP ---
       const tableTop = doc.y;
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#8B1A4A');
-      doc.text('Name', 50, tableTop);
-      doc.text('Phone', 180, tableTop);
-      doc.text('Email', 280, tableTop);
-      doc.text('Emirate', 420, tableTop);
-      doc.text('Status', 490, tableTop);
-
-      // Draw Line
-      doc.moveTo(50, tableTop + 15).lineTo(550, tableTop + 15).strokeColor('#EAD9E2').stroke();
+      const rowHeight = 25;
+      const colWidths = [120, 100, 90, 140, 80, 70]; // Total ~600px
+      const startX = 40;
       
-      // Table Rows
-      let y = tableTop + 25;
-      doc.font('Helvetica').fillColor('#000000');
+      const headers = ['Name', 'Emirate ID', 'Phone', 'Email', 'Emirate', 'Status'];
+      
+      // Draw Header Background
+      doc.rect(startX, tableTop, 520, rowHeight).fill('#F8F1F4'); // Light maroon-ish background
 
-      registrations.forEach(reg => {
-        if (y > 720) {
+      // Draw Header Text
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#8B1A4A');
+      let currentX = startX + 8; // Slight padding inside cells
+      
+      headers.forEach((header, i) => {
+        doc.text(header, currentX, tableTop + 8);
+        currentX += colWidths[i];
+      });
+
+      // Header Bottom Border
+      doc.moveTo(startX, tableTop + rowHeight).lineTo(startX + 520, tableTop + rowHeight).strokeColor('#8B1A4A').lineWidth(1).stroke();
+
+      // --- TABLE ROWS ---
+      let y = tableTop + rowHeight;
+      doc.font('Helvetica').fontSize(8).fillColor('#333333');
+
+      registrations.forEach((reg, index) => {
+        // Check if we need a new page
+        if (y > 740) { 
           doc.addPage();
-          y = 50;
+          y = 40; // Reset Y
+          
+          // Redraw header on new page
+          doc.rect(startX, y, 520, rowHeight).fill('#F8F1F4');
+          doc.fontSize(9).font('Helvetica-Bold').fillColor('#8B1A4A');
+          let hX = startX + 8;
+          headers.forEach((header, i) => {
+            doc.text(header, hX, y + 8);
+            hX += colWidths[i];
+          });
+          doc.moveTo(startX, y + rowHeight).lineTo(startX + 520, y + rowHeight).strokeColor('#8B1A4A').lineWidth(1).stroke();
+          
+          y += rowHeight;
+          doc.font('Helvetica').fontSize(8).fillColor('#333333');
         }
-        doc.fontSize(9).text(reg.name.substring(0, 20), 50, y);
-        doc.text(reg.phone, 180, y);
-        doc.text(reg.email ? reg.email.substring(0, 25) : '-', 280, y);
-        doc.text(reg.emirate, 420, y);
-        doc.text(reg.attendance === 'attended' ? 'Attended' : 'Not Attended', 490, y);
-        y += 20;
+
+        // Zebra striping for better readability
+        if (index % 2 === 0) {
+          doc.rect(startX, y, 520, rowHeight).fill('#FDFCFD'); 
+        }
+
+        // Helper function to truncate text so it doesn't overlap columns
+        const truncate = (str, maxLength) => {
+          if (!str) return '-';
+          return str.length > maxLength ? str.substring(0, maxLength - 3) + '...' : str;
+        };
+
+        // Draw Row Data (padded inside the cells)
+        let rowX = startX + 8;
+        
+        doc.fillColor('#000000');
+        doc.text(truncate(reg.name, 20), rowX, y + 8);
+        rowX += colWidths[0];
+
+        doc.text(reg.emirateId || '-', rowX, y + 8);
+        rowX += colWidths[1];
+
+        doc.text(reg.phone, rowX, y + 8);
+        rowX += colWidths[2];
+
+        doc.text(truncate(reg.email, 24), rowX, y + 8);
+        rowX += colWidths[3];
+
+        doc.text(reg.emirate, rowX, y + 8);
+        rowX += colWidths[4];
+
+        // Status with specific colors
+        if (reg.attendance === 'attended') {
+          doc.fillColor('#22a06b').text('Attended', rowX, y + 8);
+        } else {
+          doc.fillColor('#e74c3c').text('Not Attended', rowX, y + 8);
+        }
+
+        // Row bottom border (subtle)
+        doc.moveTo(startX, y + rowHeight).lineTo(startX + 520, y + rowHeight).strokeColor('#EAD9E2').lineWidth(0.5).stroke();
+
+        y += rowHeight;
       });
 
       doc.end();
@@ -325,12 +389,13 @@ router.get('/export/:eventId', auth, async (req, res) => {
     // 3. CSV EXPORT
     // ==========================================
     if (format === 'csv') {
-      let csvContent = 'Name,Email,Phone,Emirate,Attendance,Certificate Sent,Date\n';
+      // 👈 ADDED Emirate ID to header
+      let csvContent = 'Name,Email,Phone,Emirate,Emirate ID,Attendance,Certificate Sent,Date\n';
       registrations.forEach(reg => {
-        // 👈 FIX 1: Added Asia/Dubai to the CSV date
         const localDate = new Date(reg.createdAt).toLocaleString('en-AE', { timeZone: 'Asia/Dubai' });
         
-        csvContent += `"${reg.name}","${reg.email || ''}","=""${reg.phone}""","${reg.emirate}","${reg.attendance}","${reg.certificateSent ? 'Yes' : 'No'}","${localDate}"\n`;
+        // 👈 ADDED Emirate ID to row
+        csvContent += `"${reg.name}","${reg.email || ''}","=""${reg.phone}""","${reg.emirate}","${reg.emirateId || ''}","${reg.attendance}","${reg.certificateSent ? 'Yes' : 'No'}","${localDate}"\n`;
       });
 
       res.setHeader('Content-Type', 'text/csv');
